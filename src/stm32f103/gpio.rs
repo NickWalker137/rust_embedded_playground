@@ -1,4 +1,6 @@
+use super::rcc::Rcc;
 use crate::mmio;
+use core::marker::PhantomData;
 
 pub const GPIOA: usize = 0x4001_0800;
 pub const GPIOB: usize = 0x4001_0C00;
@@ -37,20 +39,82 @@ fn configure(base: usize, pin: u32, config: u32) {
     mmio::modify(register, 0b1111 << shift, config << shift);
 }
 
-pub fn configure_output(base: usize, pin: u32, speed: OutputSpeed, config: OutputConfig) {
+fn configure_output(base: usize, pin: u32, speed: OutputSpeed, config: OutputConfig) {
     let bits = ((config as u32) << 2) | (speed as u32);
 
     configure(base, pin, bits);
 }
 
-pub fn set_high(base: usize, pin: u32) {
+fn set_high(base: usize, pin: u32) {
     assert!(pin < 16);
 
     mmio::write(base + BSRR, 1 << pin);
 }
 
-pub fn set_low(base: usize, pin: u32) {
+fn set_low(base: usize, pin: u32) {
     assert!(pin < 16);
 
     mmio::write(base + BSRR, 1 << (pin + 16));
 }
+
+pub struct Unconfigured;
+pub struct Output;
+pub struct AlternateOutput;
+
+pub enum Level {
+    Low,
+    High,
+}
+
+pub struct Pin<const PORT: usize, const N: u32, Mode> {
+    _mode: PhantomData<Mode>,
+}
+
+impl<const PORT: usize, const N: u32> Pin<PORT, N, Output> {
+    pub fn set_high(&mut self) {
+        set_high(PORT, N);
+    }
+
+    pub fn set_low(&mut self) {
+        set_low(PORT, N);
+    }
+}
+
+impl<const PORT: usize, const N: u32> Pin<PORT, N, Unconfigured> {
+    pub(super) fn new() -> Self {
+        return Self { _mode: PhantomData };
+    }
+
+    pub fn into_output(
+        self,
+        rcc: &mut Rcc,
+        speed: OutputSpeed,
+        level: Level,
+    ) -> Pin<PORT, N, Output> {
+        rcc.enable_gpio::<PORT>();
+
+        match level {
+            Level::Low => set_low(PORT, N),
+            Level::High => set_high(PORT, N),
+        }
+
+        configure_output(PORT, N, speed, OutputConfig::PushPull);
+
+        return Pin { _mode: PhantomData };
+    }
+
+    pub fn into_alternate_output(
+        self,
+        rcc: &mut Rcc,
+        speed: OutputSpeed,
+    ) -> Pin<PORT, N, AlternateOutput> {
+        rcc.enable_gpio::<PORT>();
+
+        configure_output(PORT, N, speed, OutputConfig::AlternatePushPull);
+
+        return Pin { _mode: PhantomData };
+    }
+}
+
+pub type PA9 = Pin<GPIOA, 9, Unconfigured>;
+pub type PC13 = Pin<GPIOC, 13, Unconfigured>;
