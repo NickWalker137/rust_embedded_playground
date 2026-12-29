@@ -1,0 +1,16 @@
+using "platforms/cpus/stm32f103.repl"
+
+flash: @ {
+    sysbus 0x00000000;
+    sysbus 0x08000000
+}
+    size: 0x10000
+
+sram:
+    size: 0x5000
+
+nvic:
+    systickFrequency: 8000000
+
+led: Miscellaneous.LED @ gpioPortC 13
+    invert: true

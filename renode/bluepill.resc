@@ -1,0 +1,21 @@
+:name: Rust Embedded Playground
+:description: STM32F103C8T6 bare metal Rust
+
+using sysbus
+
+mach create "bluepill"
+
+machine LoadPlatformDescription $ORIGIN/bluepill.repl
+
+$bin?=$ORIGIN/../target/thumbv7m-none-eabi/debug/rust_embedded_playground
+
+showAnalyzer sysbus.usart1
+
+macro reset
+"""
+    sysbus LoadELF $bin
+"""
+
+runMacro $reset
+
+start
